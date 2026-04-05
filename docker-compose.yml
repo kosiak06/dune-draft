@@ -1,0 +1,30 @@
+services:
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: dunedb
+      POSTGRES_USER: dune
+      POSTGRES_PASSWORD: dune
+    ports:
+      - "5432:5432"          # доступно локально для підключення з IDE/DBeaver
+    volumes:
+      - postgres_data:/var/lib/postgresql/data   # дані переживають перезапуск контейнера
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dune -d dunedb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker   # активує application-docker.properties
+    depends_on:
+      postgres:
+        condition: service_healthy     # чекає поки PostgreSQL реально готовий, не просто запущений
+
+volumes:
+  postgres_data:

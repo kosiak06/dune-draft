@@ -10,16 +10,16 @@ import com.danish.dunedraft.model.Player;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
-// Збалансований драфт для 6 гравців.
+// Збалансований драфт для 5–6 гравців.
 // Перші два ходи — мілітарна зона (+ Richese/Moritani як "бойові гібриди"),
 // середні ходи — гібриди, фінальні — економіка.
 // Варіанти 3-го і 4-го гравців адаптуються до вибору 1-го і 2-го відповідно.
+// Використовує "fresh first" з базового класу для мінімізації повторень між гравцями.
 @Component
-public class BalancedDraftStrategy implements DraftStrategy {
+public class BalancedDraftStrategy extends AbstractDraftStrategy {
 
     @Override
     public DraftStrategyType getType() {
@@ -33,6 +33,7 @@ public class BalancedDraftStrategy implements DraftStrategy {
             throw new IllegalArgumentException("Balanced стратегія підтримує 5 або 6 гравців");
         }
         session.getPool().addAll(allFactions);
+        // P1 фіксований набір — "fresh first" тут не потрібен (перший хід)
         session.setAvailableOptions(buildOptionsForPlayer1(allFactions));
     }
 
@@ -64,7 +65,7 @@ public class BalancedDraftStrategy implements DraftStrategy {
         session.setAvailableOptions(buildOptionsForStep(step + 1, session));
     }
 
-    // Гравець 1: всі 4 бойові + Richese + Moritani (6 варіантів)
+    // Гравець 1: всі 4 бойові + Richese + Moritani (6 варіантів, фіксований список)
     private List<Faction> buildOptionsForPlayer1(List<Faction> allFactions) {
         List<Faction> options = new ArrayList<>();
         allFactions.stream()
@@ -77,7 +78,7 @@ public class BalancedDraftStrategy implements DraftStrategy {
     }
 
     // Гравець 2: якщо P1 обрав не бойову → 4 бойові; інакше → 3 бойові + 1 з {Richese/Moritani}
-    private List<Faction> buildOptionsForPlayer2(List<Faction> pool, Faction p1Choice) {
+    private List<Faction> buildOptionsForPlayer2(List<Faction> pool, Faction p1Choice, DraftSession session) {
         List<Faction> military = filterByCategory(pool, FactionCategory.MILITARY);
         if (p1Choice.getCategory() != FactionCategory.MILITARY) {
             return military;
@@ -86,48 +87,48 @@ public class BalancedDraftStrategy implements DraftStrategy {
                 .filter(f -> f.getName().equals("Richese") || f.getName().equals("Moritani"))
                 .collect(Collectors.toList());
         List<Faction> options = new ArrayList<>(military);
-        options.addAll(pickRandom(richeseMoritani, 1));
+        options.addAll(pickFresh(richeseMoritani, session, 1));
         return options;
     }
 
     // Гравець 3: якщо P1 обрав бойову → 2 бойові + 1 гібрид; інакше → 3 бойові
-    private List<Faction> buildOptionsForPlayer3(List<Faction> pool, Faction p1Choice) {
+    private List<Faction> buildOptionsForPlayer3(List<Faction> pool, Faction p1Choice, DraftSession session) {
         List<Faction> military = filterByCategory(pool, FactionCategory.MILITARY);
         if (p1Choice.getCategory() == FactionCategory.MILITARY) {
             List<Faction> hybrids = filterByCategory(pool, FactionCategory.HYBRID);
-            List<Faction> options = new ArrayList<>(pickRandom(military, 2));
-            options.addAll(pickRandom(hybrids, 1));
+            List<Faction> options = new ArrayList<>(pickFresh(military, session, 2));
+            options.addAll(pickFresh(hybrids, session, 1));
             return options;
         }
-        return pickRandom(military, 3);
+        return pickFresh(military, session, 3);
     }
 
     // Гравець 4: якщо P2 обрав гібрид → 2 бойові + 1 гібрид; інакше → 2 гібриди + 1 бойова
-    private List<Faction> buildOptionsForPlayer4(List<Faction> pool, Faction p2Choice) {
+    private List<Faction> buildOptionsForPlayer4(List<Faction> pool, Faction p2Choice, DraftSession session) {
         List<Faction> military = filterByCategory(pool, FactionCategory.MILITARY);
         List<Faction> hybrids = filterByCategory(pool, FactionCategory.HYBRID);
         if (p2Choice.getCategory() == FactionCategory.HYBRID) {
-            List<Faction> options = new ArrayList<>(pickRandom(military, 2));
-            options.addAll(pickRandom(hybrids, 1));
+            List<Faction> options = new ArrayList<>(pickFresh(military, session, 2));
+            options.addAll(pickFresh(hybrids, session, 1));
             return options;
         }
-        List<Faction> options = new ArrayList<>(pickRandom(hybrids, 2));
-        options.addAll(pickRandom(military, 1));
+        List<Faction> options = new ArrayList<>(pickFresh(hybrids, session, 2));
+        options.addAll(pickFresh(military, session, 1));
         return options;
     }
 
     // Гравець 5: 2 економічні + 1 гібрид
-    private List<Faction> buildOptionsForPlayer5(List<Faction> pool) {
+    private List<Faction> buildOptionsForPlayer5(List<Faction> pool, DraftSession session) {
         List<Faction> economic = filterByCategory(pool, FactionCategory.ECONOMIC);
         List<Faction> hybrids = filterByCategory(pool, FactionCategory.HYBRID);
-        List<Faction> options = new ArrayList<>(pickRandom(economic, 2));
-        options.addAll(pickRandom(hybrids, 1));
+        List<Faction> options = new ArrayList<>(pickFresh(economic, session, 2));
+        options.addAll(pickFresh(hybrids, session, 1));
         return options;
     }
 
     // Гравець 6: 3 економічні
-    private List<Faction> buildOptionsForPlayer6(List<Faction> pool) {
-        return pickRandom(filterByCategory(pool, FactionCategory.ECONOMIC), 3);
+    private List<Faction> buildOptionsForPlayer6(List<Faction> pool, DraftSession session) {
+        return pickFresh(filterByCategory(pool, FactionCategory.ECONOMIC), session, 3);
     }
 
     // chosenFactions[0] = вибір P1, chosenFactions[1] = вибір P2
@@ -135,11 +136,11 @@ public class BalancedDraftStrategy implements DraftStrategy {
         List<Faction> pool = session.getPool();
         List<Faction> chosen = session.getChosenFactions();
         return switch (step) {
-            case 2 -> buildOptionsForPlayer2(pool, chosen.get(0));
-            case 3 -> buildOptionsForPlayer3(pool, chosen.get(0));
-            case 4 -> buildOptionsForPlayer4(pool, chosen.get(1));
-            case 5 -> buildOptionsForPlayer5(pool);
-            case 6 -> buildOptionsForPlayer6(pool);
+            case 2 -> buildOptionsForPlayer2(pool, chosen.get(0), session);
+            case 3 -> buildOptionsForPlayer3(pool, chosen.get(0), session);
+            case 4 -> buildOptionsForPlayer4(pool, chosen.get(1), session);
+            case 5 -> buildOptionsForPlayer5(pool, session);
+            case 6 -> buildOptionsForPlayer6(pool, session);
             default -> throw new IllegalStateException("Невідомий крок: " + step);
         };
     }
@@ -148,12 +149,6 @@ public class BalancedDraftStrategy implements DraftStrategy {
         return factions.stream()
                 .filter(f -> f.getCategory() == category)
                 .collect(Collectors.toList());
-    }
-
-    private List<Faction> pickRandom(List<Faction> factions, int count) {
-        List<Faction> shuffled = new ArrayList<>(factions);
-        Collections.shuffle(shuffled);
-        return new ArrayList<>(shuffled.subList(0, Math.min(count, shuffled.size())));
     }
 
     private Player getActivePlayer(DraftSession session) {

@@ -1,19 +1,17 @@
 package com.danish.dunedraft.strategy;
 
+import com.danish.dunedraft.model.DraftActionType;
 import com.danish.dunedraft.model.DraftSession;
+import com.danish.dunedraft.model.DraftStatus;
 import com.danish.dunedraft.model.DraftStrategyType;
 import com.danish.dunedraft.model.Faction;
 import com.danish.dunedraft.model.Player;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
-// Стратегія "випадковий драфт": кожному гравцю по черзі пропонуються 4 випадкові фракції з пулу.
-// Фаза лише одна — PICK.
+// Стратегія "випадковий драфт": кожному гравцю по черзі пропонуються 4 фракції.
+// Використовує "fresh first" — спочатку фракції яких ще ніхто не бачив.
 @Component
-public class RandomDraftStrategy implements DraftStrategy {
+public class RandomDraftStrategy extends AbstractDraftStrategy {
 
     private static final int OPTIONS_COUNT = 4;
 
@@ -22,20 +20,19 @@ public class RandomDraftStrategy implements DraftStrategy {
         return DraftStrategyType.RANDOM;
     }
 
-    // Пул = всі фракції. Одразу показуємо перші варіанти першому гравцю.
     @Override
-    public void initSession(DraftSession session, List<Faction> allFactions) {
+    public void initSession(DraftSession session, java.util.List<Faction> allFactions) {
         session.getPool().addAll(allFactions);
-        session.setAvailableOptions(pickRandom(allFactions, OPTIONS_COUNT));
+        // На першому кроці offeredFactions ще порожній, тому pickFresh = pickRandom
+        session.setAvailableOptions(pickFresh(allFactions, session, OPTIONS_COUNT));
     }
 
     @Override
     public DraftTurn getCurrentTurn(DraftSession session) {
         Player activePlayer = getActivePlayer(session);
-        return new DraftTurn(activePlayer, com.danish.dunedraft.model.DraftActionType.PICK, session.getAvailableOptions());
+        return new DraftTurn(activePlayer, DraftActionType.PICK, session.getAvailableOptions());
     }
 
-    // Гравець виконує PICK: фракція переходить з пулу до його chosenFactions.
     @Override
     public void processAction(DraftSession session, Long factionId) {
         Faction chosen = session.getAvailableOptions().stream()
@@ -48,10 +45,10 @@ public class RandomDraftStrategy implements DraftStrategy {
         session.getAvailableOptions().clear();
 
         if (session.getChosenFactions().size() == session.getNumberOfPlayers()) {
-            session.setStatus(com.danish.dunedraft.model.DraftStatus.FINISHED);
+            session.setStatus(DraftStatus.FINISHED);
         } else {
             session.setCurrentStep(session.getCurrentStep() + 1);
-            session.setAvailableOptions(pickRandom(session.getPool(), OPTIONS_COUNT));
+            session.setAvailableOptions(pickFresh(session.getPool(), session, OPTIONS_COUNT));
         }
     }
 
@@ -61,11 +58,5 @@ public class RandomDraftStrategy implements DraftStrategy {
                 .filter(p -> p.getPlayerOrder() == order)
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("Гравця з порядком " + order + " не знайдено"));
-    }
-
-    private List<Faction> pickRandom(List<Faction> factions, int count) {
-        List<Faction> shuffled = new ArrayList<>(factions);
-        Collections.shuffle(shuffled);
-        return shuffled.subList(0, Math.min(count, shuffled.size()));
     }
 }

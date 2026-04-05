@@ -142,6 +142,91 @@
              color: #2980b9;
              margin-bottom: 15px;
         }
+
+        /* ── Faction tooltip ── */
+        #faction-tooltip {
+            position: fixed;
+            background: #f2ddb3;
+            border: 2px solid #7a5500;
+            border-radius: 6px;
+            padding: 14px 16px;
+            max-width: 440px;
+            min-width: 300px;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+            z-index: 9999;
+            display: none;
+            pointer-events: none;
+            font-family: Georgia, 'Times New Roman', serif;
+        }
+        #faction-tooltip .tt-name {
+            font-size: 19px;
+            font-variant: small-caps;
+            font-weight: bold;
+            color: #2c1500;
+            border-bottom: 1px solid #a07020;
+            padding-bottom: 6px;
+            margin-bottom: 10px;
+            letter-spacing: .5px;
+        }
+        #faction-tooltip .tt-body {
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+        }
+        #faction-tooltip .tt-desc {
+            flex: 1;
+            font-size: 12.5px;
+            color: #2c1500;
+            line-height: 1.55;
+            font-style: italic;
+        }
+        #faction-tooltip .tt-leaders-wrap {
+            min-width: 120px;
+        }
+        #faction-tooltip .tt-leaders-title {
+            font-size: 10px;
+            font-variant: small-caps;
+            letter-spacing: 1px;
+            color: #7a5500;
+            text-align: center;
+            margin-bottom: 6px;
+        }
+        #faction-tooltip .tt-leaders-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            justify-content: center;
+        }
+        #faction-tooltip .tt-leader-token {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: #b34000;
+            border: 3px solid #7a3000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: default;
+            position: relative;
+        }
+        #faction-tooltip .tt-leader-token .token-val {
+            font-size: 20px;
+            font-weight: bold;
+            color: #fff;
+            line-height: 1;
+        }
+        #faction-tooltip .tt-leader-token .token-name {
+            font-size: 8px;
+            color: rgba(255,255,255,.9);
+            text-align: center;
+            line-height: 1.2;
+            max-width: 54px;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            padding: 0 2px;
+        }
     </style>
 </head>
 <body>
@@ -194,9 +279,84 @@
     </div>
 </div>
 
+<div id="faction-tooltip">
+    <div class="tt-name" id="tt-name"></div>
+    <div class="tt-body">
+        <div class="tt-desc" id="tt-desc"></div>
+        <div class="tt-leaders-wrap">
+            <div class="tt-leaders-title">Leaders</div>
+            <div class="tt-leaders-grid" id="tt-leaders"></div>
+        </div>
+    </div>
+</div>
+
 <script>
     let currentSessionId = null;
     let playerCount = 0;
+
+    // ── Extended faction data for tooltip (from FACTIONS.md) ──
+    const FACTION_INFO = {
+        'Atreides':      { fluff: 'Start Spice: 10 · Reserve: 10 · On-Planet: 10 (Arrakeen) · Free Revivals: 2', leaders: [{n:'Gurney Halleck',v:5},{n:'Lady Jessica',v:5},{n:'Thufir Hawat',v:5},{n:'Duncan Idaho',v:2},{n:'Dr. Yueh',v:1}] },
+        'Harkonnen':     { fluff: 'Start Spice: 10 · Reserve: 10 · On-Planet: 10 (Carthag) · Free Revivals: 2', leaders: [{n:'Feyd-Rautha',v:6},{n:'Beast Rabban',v:4},{n:'Piter de Vries',v:3},{n:'Iakin Nefud',v:2},{n:'Umman Kudu',v:1}] },
+        'Fremen':        { fluff: 'Start Spice: 3 · Reserve: 10 · On-Planet: 10 (Sietch Tabr) · Free Revivals: 3', leaders: [{n:'Stilgar',v:5},{n:'Chani',v:5},{n:'Otheym',v:5},{n:'Shadout Mapes',v:3},{n:'Jamis',v:2}] },
+        'Emperor':       { fluff: 'Start Spice: 10 · Reserve: 20 · On-Planet: 0 · Free Revivals: 1', leaders: [{n:'Count Fenring',v:5},{n:'Cpt. Cyran',v:5},{n:'Cpt. Aramsham',v:5},{n:'Burseg',v:3},{n:'Caid',v:2}] },
+        'Spacing Guild': { fluff: 'Start Spice: 5 · Reserve: 15 · On-Planet: 5 (Tuek\'s Sietch) · Free Revivals: 1', leaders: [{n:'Staban Tuek',v:5},{n:'Esmar Tuek',v:3},{n:'Guild Rep',v:2},{n:'Guild Agent',v:2},{n:'Master Bewt',v:1}] },
+        'Bene Gesserit': { fluff: 'Start Spice: 5 · Reserve: 19 · On-Planet: 1 (Polar Sink) · Free Revivals: 1', leaders: [{n:'Princess Irulan',v:5},{n:'Rev. Mother Mohiam',v:5},{n:'Alia',v:5},{n:'Margot Fenring',v:2},{n:'Wanna Yueh',v:1}] },
+        'Ixian':         { fluff: 'Start Spice: 10 · Reserve: 14 · On-Planet: 6 (Hidden Mobile Stronghold) · Free Revivals: 1', leaders: [{n:'Prince Rhombur',v:5},{n:'Cammar Pilru',v:4},{n:'Kailea Vernius',v:4},{n:'Tessia Vernius',v:3},{n:'C\'tair Pilru',v:2}] },
+        'Tleilaxu':      { fluff: 'Start Spice: 0 · Reserve: 20 · On-Planet: 0 · Free Revivals: 0 (cheap paid revivals)', leaders: [{n:'Scytale',v:5},{n:'Bijaz',v:3},{n:'Tylwyth Waff',v:2},{n:'Blaych',v:2},{n:'Zoal',v:1}] },
+        'Richese':       { fluff: 'Start Spice: 5 · Reserve: 20 · On-Planet: 0 · Free Revivals: 2', leaders: [{n:'Count Ilban',v:5},{n:'Haloa',v:4},{n:'Piter (Clone)',v:3},{n:'Lady Helena',v:2},{n:'The Master',v:1}] },
+        'CHOAM':         { fluff: 'Start Spice: 25 · Reserve: 20 · On-Planet: 0 · Free Revivals: 0', leaders: [{n:'Frank Herbert',v:5},{n:'Count Fenring',v:5},{n:'Rajallo',v:4},{n:'Lady Fenring',v:3},{n:'Guild Master',v:2}] },
+        'Ecaz':          { fluff: 'Start Spice: 12 · Reserve: 20 · On-Planet: 0 · Free Revivals: 2', leaders: [{n:'Whitmore Bludd',v:6},{n:'Archduke Armand',v:5},{n:'Ilesa',v:4},{n:'Siona',v:3},{n:'Rivvy Din',v:2}] },
+        'Moritani':      { fluff: 'Start Spice: 12 · Reserve: 20 · On-Planet: 0 · Free Revivals: 2', leaders: [{n:'Archduke Hundro',v:6},{n:'Vicount Victor',v:5},{n:'Princess',v:4},{n:'Captain',v:3},{n:'Assassin',v:2}] },
+    };
+
+    // ── Tooltip logic ──
+    const tooltip = document.getElementById('faction-tooltip');
+    let tooltipTimer = null;
+
+    function showTooltip(faction, cardEl) {
+        const info = FACTION_INFO[faction.name];
+        document.getElementById('tt-name').textContent = faction.name;
+        document.getElementById('tt-desc').textContent = info ? info.fluff : (faction.description || '');
+
+        const leadersEl = document.getElementById('tt-leaders');
+        leadersEl.innerHTML = '';
+        if (info) {
+            info.leaders.forEach(l => {
+                const tok = document.createElement('div');
+                tok.className = 'tt-leader-token';
+                tok.innerHTML = `<span class="token-val">${l.v}</span><span class="token-name">${l.n}</span>`;
+                tok.title = l.n;
+                leadersEl.appendChild(tok);
+            });
+        }
+
+        tooltip.style.display = 'block';
+        positionTooltip(cardEl);
+    }
+
+    function positionTooltip(cardEl) {
+        const rect = cardEl.getBoundingClientRect();
+        const tw = tooltip.offsetWidth;
+        const th = tooltip.offsetHeight;
+        const margin = 12;
+
+        let left = rect.left + (rect.width - tw) / 2;
+        let top = rect.top - th - margin;
+
+        // Flip below if not enough space above
+        if (top < 8) top = rect.bottom + margin;
+        // Clamp horizontally
+        left = Math.max(8, Math.min(left, window.innerWidth - tw - 8));
+
+        tooltip.style.left = left + 'px';
+        tooltip.style.top  = top  + 'px';
+    }
+
+    function hideTooltip() {
+        clearTimeout(tooltipTimer);
+        tooltip.style.display = 'none';
+    }
 
     // Initialize with 4 players
     window.onload = () => {
@@ -405,6 +565,13 @@
                 <div><em>${faction.category || ''}</em></div>
                 <div style="font-size: 12px; margin-top: 10px;">${faction.description || ''}</div>
             `;
+
+            card.addEventListener('mouseenter', () => {
+                clearTimeout(tooltipTimer);
+                tooltipTimer = setTimeout(() => showTooltip(faction, card), 600);
+            });
+            card.addEventListener('mouseleave', hideTooltip);
+
             optionsContainer.appendChild(card);
         });
     }
@@ -416,15 +583,21 @@
         const resultsList = document.getElementById('results-list');
         resultsList.innerHTML = '';
 
-        // Оскільки в новій моделі ми не знаємо напевно який гравець яку фракцію обрав
-        // тільки з `chosenFactions` (це просто List<Faction>),
-        // ми поки що просто виведемо обрані фракції.
-        // Ідеально було б додати мапу Map<Player, Faction> у бекенд в майбутньому.
+        // chosenFactions[i] відповідає гравцю з playerOrder == i+1
+        const players = [...session.players].sort((a, b) => a.playerOrder - b.playerOrder);
 
-        session.chosenFactions.forEach((faction, index) => {
+        players.forEach((player, index) => {
+            const faction = session.chosenFactions[index];
+            if (!faction) return;
+
             const div = document.createElement('div');
             div.className = 'result-item';
-            div.innerHTML = `<strong>Selected Faction ${index + 1}:</strong> ${faction.name}`;
+            div.innerHTML = `
+                <strong>${player.nickname}</strong>
+                <span style="color:#888; margin: 0 8px;">→</span>
+                <strong style="color:#d35400">${faction.name}</strong>
+                <em style="color:#666; margin-left:8px;">(${faction.category})</em>
+            `;
             resultsList.appendChild(div);
         });
     }

@@ -62,6 +62,16 @@ public class DraftSession {
     )
     private List<Faction> bannedFactions = new ArrayList<>();
 
+    // Усі фракції, що будь-коли пропонувались будь-якому гравцю (незалежно від вибору).
+    // Використовується стратегіями для "fresh first" — щоб уникати повторень між гравцями.
+    @ManyToMany
+    @JoinTable(
+            name = "session_offered_factions",
+            joinColumns = @JoinColumn(name = "session_id"),
+            inverseJoinColumns = @JoinColumn(name = "faction_id")
+    )
+    private List<Faction> offeredFactions = new ArrayList<>();
+
     // Варіанти, що зараз пропонуються активному гравцю.
     // Зберігаються в БД щоб пережити оновлення браузера.
     @ManyToMany

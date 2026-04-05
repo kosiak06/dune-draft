@@ -69,6 +69,7 @@ public class DraftService {
         Hibernate.initialize(session.getChosenFactions());
         Hibernate.initialize(session.getPool());
         Hibernate.initialize(session.getBannedFactions());
+        Hibernate.initialize(session.getOfferedFactions());
         return session;
     }
 
@@ -86,6 +87,10 @@ public class DraftService {
         if (session.isFinished()) {
             throw new IllegalStateException("Драфт вже завершено");
         }
+
+        // Записуємо поточні варіанти до того як стратегія їх замінить.
+        // Це дозволяє будь-якій стратегії уникати повторень між гравцями.
+        session.getOfferedFactions().addAll(session.getAvailableOptions());
 
         getStrategy(session.getStrategyType()).processAction(session, factionId);
         sessionRepository.save(session);

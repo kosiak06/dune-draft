@@ -45,13 +45,37 @@
             background-color: #e67e22;
         }
 
-        input[type="number"] {
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+
+        .input-group {
+            margin: 10px 0;
+        }
+
+        input[type="text"] {
             padding: 10px;
             font-size: 16px;
-            width: 80px;
-            text-align: center;
+            width: 200px;
             border: 1px solid #ccc;
             border-radius: 5px;
+            margin-right: 10px;
+        }
+
+        select {
+             padding: 10px;
+             font-size: 16px;
+             border: 1px solid #ccc;
+             border-radius: 5px;
+             margin-bottom: 20px;
+        }
+
+        #player-inputs {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 20px;
         }
 
         .faction-options {
@@ -94,6 +118,30 @@
             margin: 5px 0;
             border-radius: 5px;
         }
+
+        .player-row {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+        }
+
+        .remove-btn {
+            background-color: #e74c3c;
+            padding: 5px 10px;
+            margin-top: 0;
+            margin-left: 10px;
+        }
+
+        .remove-btn:hover {
+            background-color: #c0392b;
+        }
+
+        .turn-action {
+             font-size: 20px;
+             font-weight: bold;
+             color: #2980b9;
+             margin-bottom: 15px;
+        }
     </style>
 </head>
 <body>
@@ -103,17 +151,33 @@
 
     <!-- Setup View -->
     <div id="setup-view">
-        <p>How many players?</p>
-        <input type="number" id="player-count" min="2" max="6" value="4">
-        <br>
-        <button onclick="startDraft()">Start Draft</button>
+        <h2>Setup Game</h2>
+
+        <div>
+            <label for="strategy">Draft Strategy:</label>
+            <select id="strategy" onchange="validateInputs()">
+                <option value="RANDOM">Random (Default)</option>
+                <option value="BALANCED">Balanced</option>
+            </select>
+        </div>
+
+        <div id="player-inputs">
+            <!-- Player inputs will go here -->
+        </div>
+
+        <div>
+             <button onclick="addPlayerInput()">+ Add Player</button>
+             <button id="start-btn" onclick="startDraft()" style="margin-left: 20px;" disabled>Start Draft</button>
+        </div>
     </div>
 
     <!-- Drafting View -->
     <div id="draft-view" class="hidden">
         <h2>Drafting Session</h2>
         <p>Session ID: <span id="session-id-display"></span></p>
-        <h3 id="current-player-text">Player 1, make your choice:</h3>
+
+        <h3 id="current-player-text"></h3>
+        <div id="action-text" class="turn-action"></div>
 
         <div id="faction-options" class="faction-options">
             <!-- Factions will be injected here -->
@@ -132,9 +196,84 @@
 
 <script>
     let currentSessionId = null;
+    let playerCount = 0;
+
+    // Initialize with 4 players
+    window.onload = () => {
+        for(let i=0; i<4; i++) {
+            addPlayerInput();
+        }
+    };
+
+    function addPlayerInput() {
+        if (playerCount >= 6) {
+            alert("Maximum 6 players allowed.");
+            return;
+        }
+
+        playerCount++;
+        const container = document.getElementById('player-inputs');
+        const row = document.createElement('div');
+        row.className = 'player-row';
+        row.id = `player-row-${playerCount}`;
+
+        row.innerHTML = `
+            <input type="text" class="player-name-input" placeholder="Player ${playerCount} Nickname" oninput="validateInputs()">
+            <button class="remove-btn" onclick="removePlayerInput(${playerCount})">X</button>
+        `;
+
+        container.appendChild(row);
+        validateInputs();
+    }
+
+    function removePlayerInput(id) {
+        if (playerCount <= 2) {
+            alert("Minimum 2 players required.");
+            return;
+        }
+        const row = document.getElementById(`player-row-${id}`);
+        if (row) {
+            row.remove();
+            playerCount--;
+            validateInputs();
+        }
+    }
+
+    function validateInputs() {
+        const inputs = document.querySelectorAll('.player-name-input');
+        const startBtn = document.getElementById('start-btn');
+        const strategy = document.getElementById('strategy').value;
+
+        let allFilled = true;
+        inputs.forEach(input => {
+            if (input.value.trim() === '') allFilled = false;
+        });
+
+        const enoughPlayers = inputs.length >= 2;
+        const balancedOk = strategy !== 'BALANCED' || inputs.length >= 5;
+
+        startBtn.disabled = !allFilled || !enoughPlayers || !balancedOk;
+
+        // Підказка якщо BALANCED з недостатньою кількістю гравців
+        let hint = document.getElementById('strategy-hint');
+        if (!hint) {
+            hint = document.createElement('p');
+            hint.id = 'strategy-hint';
+            hint.style.color = '#c0392b';
+            hint.style.fontSize = '13px';
+            document.getElementById('player-inputs').after(hint);
+        }
+        hint.innerText = !balancedOk ? 'Balanced strategy requires 5 or 6 players.' : '';
+    }
+
+    function getNicknames() {
+        const inputs = document.querySelectorAll('.player-name-input');
+        return Array.from(inputs).map(input => input.value.trim());
+    }
 
     async function startDraft() {
-        const playerCount = document.getElementById('player-count').value;
+        const nicknames = getNicknames();
+        const strategyType = document.getElementById('strategy').value;
 
         try {
             const response = await fetch('/api/sessions', {
@@ -142,7 +281,10 @@
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ numberOfPlayers: parseInt(playerCount) })
+                body: JSON.stringify({
+                    nicknames: nicknames,
+                    strategyType: strategyType
+                })
             });
 
             if (!response.ok) throw new Error('Failed to create session');
@@ -153,7 +295,10 @@
             document.getElementById('setup-view').classList.add('hidden');
             document.getElementById('draft-view').classList.remove('hidden');
 
-            updateDraftUI(session);
+            // POST-відповідь вже містить availableOptions і players —
+            // показуємо перший хід одразу без зайвого GET-запиту.
+            const activePlayer = session.players.find(p => p.playerOrder === session.currentStep);
+            updateTurnUI({ activePlayer, action: 'PICK', options: session.availableOptions });
 
         } catch (error) {
             console.error('Error starting draft:', error);
@@ -161,9 +306,50 @@
         }
     }
 
-    async function pickFaction(factionId) {
+    async function fetchCurrentTurn() {
         try {
-            const response = await fetch(`/api/sessions/${currentSessionId}/pick`, {
+            const response = await fetch(`/api/sessions/${currentSessionId}/turn`);
+
+            // Якщо сервер повертає 404 або щось подібне - можливо драфт закінчився,
+            // треба перевірити стан сесії
+            if (!response.ok) {
+                 checkSessionStatus();
+                 return;
+            }
+
+            // Якщо тіло пусте (наприклад сервер повернув 200 OK але без тіла)
+            const text = await response.text();
+            if (!text) {
+                checkSessionStatus();
+                return;
+            }
+
+            const turn = JSON.parse(text);
+            updateTurnUI(turn);
+
+        } catch (error) {
+            console.error('Error fetching turn:', error);
+            checkSessionStatus(); // Фолбек, якщо щось пішло не так
+        }
+    }
+
+    async function checkSessionStatus() {
+        try {
+            const response = await fetch(`/api/sessions/${currentSessionId}`);
+            if (response.ok) {
+                const session = await response.json();
+                if (session.status === 'FINISHED') {
+                    showResults(session);
+                }
+            }
+        } catch (error) {
+            console.error("Error checking session status", error);
+        }
+    }
+
+    async function performAction(factionId) {
+        try {
+            const response = await fetch(`/api/sessions/${currentSessionId}/action`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -171,32 +357,48 @@
                 body: JSON.stringify({ factionId: factionId })
             });
 
-            if (!response.ok) throw new Error('Failed to pick faction');
+            if (!response.ok) throw new Error('Failed to perform action');
 
-            const session = await response.json();
-            updateDraftUI(session);
+            const turnText = await response.text();
+            if (!turnText) {
+                 // Якщо повернувся null/empty, драфт завершено
+                 checkSessionStatus();
+            } else {
+                 const turn = JSON.parse(turnText);
+                 updateTurnUI(turn);
+            }
 
         } catch (error) {
-            console.error('Error picking faction:', error);
+            console.error('Error performing action:', error);
         }
     }
 
-    function updateDraftUI(session) {
-        if (session.status === 'FINISHED' || session.finished) {
-            showResults(session);
-            return;
-        }
+    function updateTurnUI(turn) {
+        document.getElementById('session-id-display').innerText = currentSessionId;
 
-        document.getElementById('session-id-display').innerText = session.id;
-        document.getElementById('current-player-text').innerText = `Player ${session.currentStep}, make your choice:`;
+        // Відображаємо нікнейм поточного гравця
+        document.getElementById('current-player-text').innerText = `${turn.activePlayer.nickname}'s Turn!`;
+
+        // Відображаємо яку дію він має зробити (PICK, BAN, PUT)
+        const actionText = document.getElementById('action-text');
+        if (turn.action === 'PICK') {
+            actionText.innerText = "Please PICK a faction to keep.";
+            actionText.style.color = "#27ae60"; // Green
+        } else if (turn.action === 'BAN') {
+            actionText.innerText = "Please BAN a faction (it will be removed from the draft).";
+            actionText.style.color = "#c0392b"; // Red
+        } else if (turn.action === 'PUT') {
+            actionText.innerText = "Please PUT a faction into the draft pool.";
+            actionText.style.color = "#f39c12"; // Orange
+        }
 
         const optionsContainer = document.getElementById('faction-options');
         optionsContainer.innerHTML = ''; // Clear previous options
 
-        session.availableOptions.forEach(faction => {
+        turn.options.forEach(faction => {
             const card = document.createElement('div');
             card.className = 'faction-card';
-            card.onclick = () => pickFaction(faction.id);
+            card.onclick = () => performAction(faction.id);
 
             card.innerHTML = `
                 <div class="faction-name">${faction.name}</div>
@@ -214,10 +416,15 @@
         const resultsList = document.getElementById('results-list');
         resultsList.innerHTML = '';
 
+        // Оскільки в новій моделі ми не знаємо напевно який гравець яку фракцію обрав
+        // тільки з `chosenFactions` (це просто List<Faction>),
+        // ми поки що просто виведемо обрані фракції.
+        // Ідеально було б додати мапу Map<Player, Faction> у бекенд в майбутньому.
+
         session.chosenFactions.forEach((faction, index) => {
             const div = document.createElement('div');
             div.className = 'result-item';
-            div.innerHTML = `<strong>Player ${index + 1}:</strong> ${faction.name}`;
+            div.innerHTML = `<strong>Selected Faction ${index + 1}:</strong> ${faction.name}`;
             resultsList.appendChild(div);
         });
     }
@@ -226,6 +433,13 @@
         currentSessionId = null;
         document.getElementById('results-view').classList.add('hidden');
         document.getElementById('setup-view').classList.remove('hidden');
+
+        // Перегенерувати інпути гравців
+        document.getElementById('player-inputs').innerHTML = '';
+        playerCount = 0;
+        for(let i=0; i<4; i++) {
+            addPlayerInput();
+        }
     }
 </script>
 

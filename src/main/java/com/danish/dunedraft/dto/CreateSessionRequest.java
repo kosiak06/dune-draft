@@ -6,7 +6,8 @@ import java.util.List;
 
 // nicknames — список нікнеймів гравців. Кількість гравців = nicknames.size().
 // strategyType — опціональний: якщо не передано, за замовчуванням RANDOM.
-public record CreateSessionRequest(List<String> nicknames, DraftStrategyType strategyType) {
+public record
+CreateSessionRequest(List<String> nicknames, DraftStrategyType strategyType) {
 
     public CreateSessionRequest {
         if (strategyType == null) {

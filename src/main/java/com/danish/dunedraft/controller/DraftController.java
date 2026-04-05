@@ -15,7 +15,6 @@ import java.util.UUID;
 public class DraftController {
 
     private final DraftService draftService;
-
     public DraftController(DraftService draftService) {
         this.draftService = draftService;
     }

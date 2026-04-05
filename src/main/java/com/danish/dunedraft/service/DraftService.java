@@ -11,6 +11,7 @@ import com.danish.dunedraft.strategy.DraftTurn;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.hibernate.Hibernate;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -58,11 +59,20 @@ public class DraftService {
         return sessionRepository.save(session);
     }
 
+    @Transactional(readOnly = true)
     public DraftSession getSession(UUID id) {
-        return sessionRepository.findById(id)
+        DraftSession session = sessionRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Сесію не знайдено: " + id));
+        // Ініціалізуємо ліниві колекції щоб не було LazyInitializationException
+        Hibernate.initialize(session.getPlayers());
+        Hibernate.initialize(session.getAvailableOptions());
+        Hibernate.initialize(session.getChosenFactions());
+        Hibernate.initialize(session.getPool());
+        Hibernate.initialize(session.getBannedFactions());
+        return session;
     }
 
+    @Transactional(readOnly = true)
     public DraftTurn getCurrentTurn(UUID sessionId) {
         DraftSession session = getSession(sessionId);
         return getStrategy(session.getStrategyType()).getCurrentTurn(session);
